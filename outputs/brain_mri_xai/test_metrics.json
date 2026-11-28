@@ -1,0 +1,119 @@
+{
+  "test_count": 394,
+  "accuracy": 0.7030456852791879,
+  "classes": [
+    "glioma_tumor",
+    "meningioma_tumor",
+    "no_tumor",
+    "pituitary_tumor"
+  ],
+  "confusion_matrix_rows_true_columns_predicted": [
+    [
+      23,
+      63,
+      14,
+      0
+    ],
+    [
+      1,
+      111,
+      3,
+      0
+    ],
+    [
+      0,
+      10,
+      95,
+      0
+    ],
+    [
+      0,
+      19,
+      7,
+      48
+    ]
+  ],
+  "classification_report": "                  precision    recall  f1-score   support\n\n    glioma_tumor     0.9583    0.2300    0.3710       100\nmeningioma_tumor     0.5468    0.9652    0.6981       115\n        no_tumor     0.7983    0.9048    0.8482       105\n pituitary_tumor     1.0000    0.6486    0.7869        74\n\n        accuracy                         0.7030       394\n       macro avg     0.8259    0.6872    0.6760       394\n    weighted avg     0.8034    0.7030    0.6718       394\n",
+  "examples": [
+    {
+      "test_index": 0,
+      "true_class": "glioma_tumor",
+      "predicted_class": "glioma_tumor",
+      "confidence": 0.5917662978172302,
+      "correct": true,
+      "lrp_gradcam_spatial_correlation": 0.017658484884728327,
+      "top_decile_overlap_iou": 0.06573218647127535,
+      "figure": "case_0000_glioma_tumor.png"
+    },
+    {
+      "test_index": 1,
+      "true_class": "glioma_tumor",
+      "predicted_class": "meningioma_tumor",
+      "confidence": 0.7465077042579651,
+      "correct": false,
+      "lrp_gradcam_spatial_correlation": -0.0985628435549407,
+      "top_decile_overlap_iou": 0.02210001018433649,
+      "figure": "case_0001_meningioma_tumor.png"
+    },
+    {
+      "test_index": 56,
+      "true_class": "glioma_tumor",
+      "predicted_class": "no_tumor",
+      "confidence": 0.5472224354743958,
+      "correct": false,
+      "lrp_gradcam_spatial_correlation": -0.08249543124431749,
+      "top_decile_overlap_iou": 0.0024970035956851776,
+      "figure": "case_0056_no_tumor.png"
+    },
+    {
+      "test_index": 112,
+      "true_class": "meningioma_tumor",
+      "predicted_class": "meningioma_tumor",
+      "confidence": 0.9938077330589294,
+      "correct": true,
+      "lrp_gradcam_spatial_correlation": 0.09793372371176388,
+      "top_decile_overlap_iou": 0.09995615957913195,
+      "figure": "case_0112_meningioma_tumor.png"
+    },
+    {
+      "test_index": 168,
+      "true_class": "meningioma_tumor",
+      "predicted_class": "meningioma_tumor",
+      "confidence": 0.9628480076789856,
+      "correct": true,
+      "lrp_gradcam_spatial_correlation": -0.02375467294057298,
+      "top_decile_overlap_iou": 0.03752713739274269,
+      "figure": "case_0168_meningioma_tumor.png"
+    },
+    {
+      "test_index": 224,
+      "true_class": "no_tumor",
+      "predicted_class": "no_tumor",
+      "confidence": 0.8810584545135498,
+      "correct": true,
+      "lrp_gradcam_spatial_correlation": 0.11175856586621088,
+      "top_decile_overlap_iou": 0.10979655019902698,
+      "figure": "case_0224_no_tumor.png"
+    },
+    {
+      "test_index": 280,
+      "true_class": "no_tumor",
+      "predicted_class": "no_tumor",
+      "confidence": 0.9636467695236206,
+      "correct": true,
+      "lrp_gradcam_spatial_correlation": -0.012744284222000503,
+      "top_decile_overlap_iou": 0.03860084859774397,
+      "figure": "case_0280_no_tumor.png"
+    },
+    {
+      "test_index": 336,
+      "true_class": "pituitary_tumor",
+      "predicted_class": "pituitary_tumor",
+      "confidence": 0.8736656308174133,
+      "correct": true,
+      "lrp_gradcam_spatial_correlation": 0.10358069148384079,
+      "top_decile_overlap_iou": 0.10297834926915046,
+      "figure": "case_0336_pituitary_tumor.png"
+    }
+  ]
+}
