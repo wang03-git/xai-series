@@ -23,17 +23,40 @@ meningioma_tumor     0.5468    0.9652    0.6981       115
     weighted avg     0.8034    0.7030    0.6718       394
 ```
 
+## Exact-duplicate audit and test-only subset
+
+- Training: 2870 files, 2777 unique SHA-256 hashes.
+- Testing: 394 files, 314 unique SHA-256 hashes.
+- Unique image hashes shared by Training and Testing: 64.
+- Test files with an exact SHA-256 match in Training: 88.
+- Test-only subset after excluding every training match and duplicate test copy: 250 images; accuracy 0.6680.
+- Confusion matrix (rows = true class, columns = predicted class; same class order):
+  `[[19, 52, 13, 0], [1, 109, 3, 0], [0, 2, 15, 0], [0, 9, 3, 24]]`
+
+```text
+                  precision    recall  f1-score   support
+
+    glioma_tumor     0.9500    0.2262    0.3654        84
+meningioma_tumor     0.6337    0.9646    0.7649       113
+        no_tumor     0.4412    0.8824    0.5882        17
+ pituitary_tumor     1.0000    0.6667    0.8000        36
+
+        accuracy                         0.6680       250
+       macro avg     0.7562    0.6850    0.6296       250
+    weighted avg     0.7796    0.6680    0.6237       250
+```
+
 ## Explained examples
 
 | Test index | True class | Predicted class | Softmax score | Correct | Map corr. | Top 10% overlap | Figure |
 |---:|---|---|---:|:---:|---:|---:|---|
 | 0 | glioma_tumor | glioma_tumor | 0.592 | Yes | 0.018 | 0.066 | ![LRP and Grad-CAM](./case_0000_glioma_tumor.png) |
-| 1 | glioma_tumor | meningioma_tumor | 0.747 | No | -0.099 | 0.022 | ![LRP and Grad-CAM](./case_0001_meningioma_tumor.png) |
-| 56 | glioma_tumor | no_tumor | 0.547 | No | -0.082 | 0.002 | ![LRP and Grad-CAM](./case_0056_no_tumor.png) |
-| 112 | meningioma_tumor | meningioma_tumor | 0.994 | Yes | 0.098 | 0.100 | ![LRP and Grad-CAM](./case_0112_meningioma_tumor.png) |
-| 168 | meningioma_tumor | meningioma_tumor | 0.963 | Yes | -0.024 | 0.038 | ![LRP and Grad-CAM](./case_0168_meningioma_tumor.png) |
-| 224 | no_tumor | no_tumor | 0.881 | Yes | 0.112 | 0.110 | ![LRP and Grad-CAM](./case_0224_no_tumor.png) |
-| 280 | no_tumor | no_tumor | 0.964 | Yes | -0.013 | 0.039 | ![LRP and Grad-CAM](./case_0280_no_tumor.png) |
-| 336 | pituitary_tumor | pituitary_tumor | 0.874 | Yes | 0.104 | 0.103 | ![LRP and Grad-CAM](./case_0336_pituitary_tumor.png) |
+| 2 | glioma_tumor | no_tumor | 0.910 | No | -0.027 | 0.032 | ![LRP and Grad-CAM](./case_0002_no_tumor.png) |
+| 37 | glioma_tumor | meningioma_tumor | 0.978 | No | -0.017 | 0.041 | ![LRP and Grad-CAM](./case_0037_meningioma_tumor.png) |
+| 80 | glioma_tumor | meningioma_tumor | 0.972 | No | 0.019 | 0.062 | ![LRP and Grad-CAM](./case_0080_meningioma_tumor.png) |
+| 122 | meningioma_tumor | meningioma_tumor | 0.964 | Yes | -0.025 | 0.038 | ![LRP and Grad-CAM](./case_0122_meningioma_tumor.png) |
+| 159 | meningioma_tumor | no_tumor | 0.442 | No | -0.115 | 0.021 | ![LRP and Grad-CAM](./case_0159_no_tumor.png) |
+| 195 | meningioma_tumor | meningioma_tumor | 0.972 | Yes | -0.036 | 0.038 | ![LRP and Grad-CAM](./case_0195_meningioma_tumor.png) |
+| 319 | no_tumor | meningioma_tumor | 0.612 | No | -0.111 | 0.032 | ![LRP and Grad-CAM](./case_0319_meningioma_tumor.png) |
 
-> Softmax scores are model scores, not calibrated probabilities of disease. These outputs are educational and must not guide patient care.
+> Softmax scores are model scores, not calibrated probabilities of disease. These outputs are educational and must not guide patient care. The official test result is affected by exact duplicates across the provided splits; use the deduplicated test-only subset for a less leakage-prone image-level estimate. Patient-level independence cannot be checked because subject identifiers are absent.

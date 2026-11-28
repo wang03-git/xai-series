@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -300,6 +301,14 @@ def positive_lrp_map(relevance: torch.Tensor) -> np.ndarray:
     return np.clip(heat / max(float(scale), 1e-8), 0, 1)
 
 
+def file_sha256(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def explain_dataset(
     model: nn.Module,
     classes: list[str],
@@ -324,6 +333,32 @@ def explain_dataset(
             y_pred.extend(prediction.tolist())
             y_confidence.extend(confidence.tolist())
 
+    # The supplied archive contains exact duplicate JPG bytes within and across
+    # the official splits. Keep the official score, and separately evaluate one
+    # copy of each test image whose hash does not occur anywhere in Training.
+    training_set = datasets.ImageFolder(DATA_ROOT / "Training")
+    training_hashes = {file_sha256(path) for path, _ in training_set.samples}
+    test_hashes = [file_sha256(path) for path, _ in test_set.samples]
+    seen_test_hashes: set[str] = set()
+    independent_indices: list[int] = []
+    test_hashes_seen_in_training: set[str] = set()
+    for index, digest in enumerate(test_hashes):
+        if digest in training_hashes:
+            test_hashes_seen_in_training.add(digest)
+        elif digest not in seen_test_hashes:
+            independent_indices.append(index)
+            seen_test_hashes.add(digest)
+
+    independent_true = [y_true[i] for i in independent_indices]
+    independent_pred = [y_pred[i] for i in independent_indices]
+    independent_matrix = confusion_matrix(
+        independent_true, independent_pred, labels=list(range(len(classes)))
+    )
+    independent_report = classification_report(
+        independent_true, independent_pred, labels=list(range(len(classes))),
+        target_names=classes, zero_division=0, digits=4,
+    )
+
     OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
     matrix = confusion_matrix(y_true, y_pred, labels=list(range(len(classes))))
     report_text = classification_report(
@@ -336,22 +371,56 @@ def explain_dataset(
         "classes": classes,
         "confusion_matrix_rows_true_columns_predicted": matrix.tolist(),
         "classification_report": report_text,
+        "duplicate_audit": {
+            "training_image_files": len(training_set.samples),
+            "training_unique_sha256": len(training_hashes),
+            "testing_image_files": len(test_set.samples),
+            "testing_unique_sha256": len(set(test_hashes)),
+            "unique_sha256_groups_shared_between_splits": len(test_hashes_seen_in_training),
+            "test_files_matching_training_by_sha256": sum(
+                digest in training_hashes for digest in test_hashes
+            ),
+            "deduplicated_test_only_images": len(independent_indices),
+        },
+        "deduplicated_test_only_subset": {
+            "test_indices": independent_indices,
+            "test_count": len(independent_indices),
+            "accuracy": accuracy_score(independent_true, independent_pred),
+            "confusion_matrix_rows_true_columns_predicted": independent_matrix.tolist(),
+            "classification_report": independent_report,
+        },
     }
+    plot_confusion_matrices(
+        classes,
+        matrix,
+        independent_matrix,
+        OUTPUT_ROOT / "confusion_matrices.png",
+    )
     with (OUTPUT_ROOT / "test_metrics.json").open("w", encoding="utf-8") as stream:
         json.dump(metrics, stream, indent=2)
 
     # Explain at least one correct and one incorrect case where available, then fill
     # remaining slots with a deterministic spread through the test set.
-    correct_indices = [i for i, (truth, pred) in enumerate(zip(y_true, y_pred)) if truth == pred]
-    wrong_indices = [i for i, (truth, pred) in enumerate(zip(y_true, y_pred)) if truth != pred]
+    correct_indices = [i for i in independent_indices if y_true[i] == y_pred[i]]
+    wrong_indices = [i for i in independent_indices if y_true[i] != y_pred[i]]
+    missed_tumor_indices = [
+        i for i in independent_indices if y_true[i] != classes.index("no_tumor")
+        and y_pred[i] == classes.index("no_tumor")
+    ]
     chosen: list[int] = []
     if correct_indices:
         chosen.append(correct_indices[0])
-    if wrong_indices:
+    if missed_tumor_indices:
+        chosen.append(missed_tumor_indices[0])
+    elif wrong_indices:
         chosen.append(wrong_indices[0])
-    for candidate in np.linspace(0, len(test_set) - 1, num=min(count, len(test_set)), dtype=int):
+    for candidate_position in np.linspace(
+        0, len(independent_indices) - 1,
+        num=min(count, len(independent_indices)), dtype=int,
+    ):
+        candidate = independent_indices[int(candidate_position)]
         if candidate not in chosen:
-            chosen.append(int(candidate))
+            chosen.append(candidate)
         if len(chosen) >= count:
             break
 
@@ -380,13 +449,19 @@ def explain_dataset(
         axes[0].imshow(original)
         axes[0].set_title("MRI input")
         axes[1].imshow(original)
-        axes[1].imshow(lrp_map, cmap="seismic", alpha=0.55, vmin=0, vmax=1)
+        lrp_overlay = axes[1].imshow(
+            lrp_map, cmap="seismic", alpha=0.55, vmin=0, vmax=1
+        )
         axes[1].set_title("LRP positive relevance")
         axes[2].imshow(original)
-        axes[2].imshow(cam_map, cmap="jet", alpha=0.45, vmin=0, vmax=1)
+        cam_overlay = axes[2].imshow(
+            cam_map, cmap="jet", alpha=0.45, vmin=0, vmax=1
+        )
         axes[2].set_title("Grad-CAM")
         for axis in axes:
             axis.axis("off")
+        fig.colorbar(lrp_overlay, ax=axes[1], fraction=0.046, pad=0.03, ticks=[0, 0.5, 1])
+        fig.colorbar(cam_overlay, ax=axes[2], fraction=0.046, pad=0.03, ticks=[0, 0.5, 1])
         fig.suptitle(
             f"True: {classes[true_index]} | Predicted: {classes[predicted_index]} "
             f"({confidence:.1%})",
@@ -411,14 +486,22 @@ def explain_dataset(
     metrics["examples"] = examples
     with (OUTPUT_ROOT / "test_metrics.json").open("w", encoding="utf-8") as stream:
         json.dump(metrics, stream, indent=2)
-    write_results_summary(metrics, report_text)
+    write_results_summary(metrics, report_text, independent_report)
     print(f"Test accuracy: {metrics['accuracy']:.4f} ({len(y_true)} images)")
     print(report_text)
+    print(
+        "Deduplicated test-only accuracy: "
+        f"{metrics['deduplicated_test_only_subset']['accuracy']:.4f} "
+        f"({len(independent_indices)} unique images)"
+    )
+    print(independent_report)
     print(f"Metrics and explanation figures saved under {OUTPUT_ROOT}")
     return metrics
 
 
-def write_results_summary(metrics: dict[str, object], report_text: str) -> None:
+def write_results_summary(
+    metrics: dict[str, object], report_text: str, independent_report: str
+) -> None:
     examples = metrics.get("examples", [])
     lines: Iterable[str] = [
         "# Brain MRI model results",
@@ -435,6 +518,26 @@ def write_results_summary(metrics: dict[str, object], report_text: str) -> None:
         "",
         "```text",
         report_text.rstrip(),
+        "```",
+        "",
+        "## Exact-duplicate audit and test-only subset",
+        "",
+        f"- Training: {metrics['duplicate_audit']['training_image_files']} files, "
+        f"{metrics['duplicate_audit']['training_unique_sha256']} unique SHA-256 hashes.",
+        f"- Testing: {metrics['duplicate_audit']['testing_image_files']} files, "
+        f"{metrics['duplicate_audit']['testing_unique_sha256']} unique SHA-256 hashes.",
+        f"- Unique image hashes shared by Training and Testing: "
+        f"{metrics['duplicate_audit']['unique_sha256_groups_shared_between_splits']}.",
+        f"- Test files with an exact SHA-256 match in Training: "
+        f"{metrics['duplicate_audit']['test_files_matching_training_by_sha256']}.",
+        f"- Test-only subset after excluding every training match and duplicate test copy: "
+        f"{metrics['deduplicated_test_only_subset']['test_count']} images; accuracy "
+        f"{metrics['deduplicated_test_only_subset']['accuracy']:.4f}.",
+        "- Confusion matrix (rows = true class, columns = predicted class; same class order):",
+        f"  `{metrics['deduplicated_test_only_subset']['confusion_matrix_rows_true_columns_predicted']}`",
+        "",
+        "```text",
+        independent_report.rstrip(),
         "```",
         "",
         "## Explained examples",
@@ -455,11 +558,44 @@ def write_results_summary(metrics: dict[str, object], report_text: str) -> None:
         [
             "",
             "> Softmax scores are model scores, not calibrated probabilities of disease. "
-            "These outputs are educational and must not guide patient care.",
+            "These outputs are educational and must not guide patient care. The official "
+            "test result is affected by exact duplicates across the provided splits; use "
+            "the deduplicated test-only subset for a less leakage-prone image-level estimate. "
+            "Patient-level independence cannot be checked because subject identifiers are absent.",
             "",
         ]
     )
     (OUTPUT_ROOT / "results_summary.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def plot_confusion_matrices(
+    classes: list[str],
+    official: np.ndarray,
+    deduplicated: np.ndarray,
+    output_path: Path,
+) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.8), constrained_layout=True)
+    matrices = [official, deduplicated]
+    titles = ["Official Testing folder (n=394)", "Deduplicated test-only subset"]
+    for axis, matrix, title in zip(axes, matrices, titles):
+        image = axis.imshow(matrix, cmap="Blues")
+        axis.set_title(title)
+        axis.set_xlabel("Predicted class")
+        axis.set_ylabel("True class")
+        axis.set_xticks(range(len(classes)), classes, rotation=35, ha="right")
+        axis.set_yticks(range(len(classes)), classes)
+        threshold = matrix.max() / 2 if matrix.size else 0
+        for row in range(matrix.shape[0]):
+            for col in range(matrix.shape[1]):
+                axis.text(
+                    col, row, str(matrix[row, col]),
+                    ha="center", va="center",
+                    color="white" if matrix[row, col] > threshold else "black",
+                    fontsize=9,
+                )
+    fig.colorbar(image, ax=axes, shrink=0.82, label="Image count")
+    fig.savefig(output_path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
 
 
 def main() -> None:
