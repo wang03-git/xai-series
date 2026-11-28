@@ -4,5 +4,8 @@ https://www.kaggle.com/fedesoriano/stroke-prediction-dataset
 Source Brain MRI: 
 https://www.kaggle.com/sartajbhuvaji/brain-tumor-classification-mri
 
-I didn't push the images to github. Download them from the link above.
-Simple put the content of "Training" and "Testing" it into two folders under brain_mri called "training" and "testing". 
+The Brain MRI dataset is organized under `brain_mri/Training` and
+`brain_mri/Testing`. Each split contains the four class folders
+`glioma_tumor`, `meningioma_tumor`, `no_tumor`, and `pituitary_tumor`.
+Folder capitalization matters on case-sensitive filesystems. The XAI
+assignment implementation is in `../06_brain_mri_xai.py`.

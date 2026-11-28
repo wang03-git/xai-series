@@ -1,0 +1,2 @@
+# Keep the trained checkpoint locally; this VGG16 file exceeds GitHub's file limit.
+/outputs/brain_mri_xai/best_model.pt
